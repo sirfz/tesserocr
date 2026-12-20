@@ -1,5 +1,6 @@
 import os.path
 import re
+import string
 import tempfile
 import unittest
 from pathlib import Path
@@ -212,6 +213,20 @@ class TestTessBaseApi(unittest.TestCase):
         """Test SetVariable and GetVariableAsString."""
         self._api.SetVariable("debug_file", "/dev/null")
         self.assertEqual(self._api.GetVariableAsString("debug_file"), "/dev/null")
+
+    @unittest.skipIf(
+        0x3999800 <= _TESSERACT_VERSION < 0x5000000,
+        "tesseract 4.x LSTM does not reliably honor tessedit_char_whitelist",
+    )
+    def test_char_whitelist(self):
+        """Test restricting recognition to a character whitelist (see README)."""
+        self.assertTrue(self._api.SetVariable("tessedit_char_whitelist", "0123456789"))
+        self.assertEqual(self._api.GetStringVariable("tessedit_char_whitelist"), "0123456789")
+        self._api.SetImageFile(self._image_file)
+        text = self._api.GetUTF8Text()
+        self.assertTrue(text.strip())
+        allowed = set("0123456789") | set(string.whitespace)
+        self.assertTrue(set(text) <= allowed, repr(text))
 
     @unittest.skipIf(not pil_installed, "Pillow not installed")
     def test_rectangle(self):
