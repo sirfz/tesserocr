@@ -166,6 +166,22 @@ Basic example using available helper functions:
     # or
     print(tesserocr.file_to_text('sample.jpg'))
 
+Note that ``image_to_text`` does not accept custom tesseract variables.
+To configure recognition, use the ``PyTessBaseAPI.SetVariable`` method
+instead. To restrict recognition to specific characters, set
+``tessedit_char_whitelist`` before recognition. For example, to
+recognize digits only:
+
+.. code:: python
+
+    from PIL import Image
+    from tesserocr import PyTessBaseAPI
+
+    with Image.open('sample.jpg') as image, PyTessBaseAPI() as api:
+        api.SetVariable('tessedit_char_whitelist', '0123456789')
+        api.SetImage(image)
+        print(api.GetUTF8Text())
+
 Thread safety and free-threaded Python
 --------------------------------------
 
