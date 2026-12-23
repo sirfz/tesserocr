@@ -1,3 +1,4 @@
+import io
 import os.path
 import re
 import string
@@ -166,6 +167,57 @@ class TestTessBaseApi(unittest.TestCase):
         iterator = self._api.GetIterator()
         self.assertEqual(self._api.GetUTF8Text(), text)
         self.assertEqual(iterator.GetUTF8Text(tesserocr.RIL.WORD), "The")
+
+    @unittest.skipIf(not pil_installed, "Pillow not installed")
+    def test_set_image_jpeg(self):
+        """Test that SetImage reads a JPEG image like SetImageFile."""
+
+        def results():
+            self._api.Recognize()
+            word = self._api.GetIterator().WordFontAttributes()
+            lines = self._api.GetTextlines(raw_image=True)
+            return word["pointsize"], [line[0].convert("L").tobytes() for line in lines]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "eurotext.jpg")
+            self._image.convert("L").save(path, quality=95, dpi=(300, 300))
+            self._api.SetImageFile(path)
+            expected_size, expected_lines = results()
+            with Image.open(path) as image:
+                self._api.SetImage(image)
+                size, lines = results()
+        self.assertEqual(size, expected_size)
+        self.assertTrue(lines == expected_lines, "line images differ")
+
+    @unittest.skipIf(not pil_installed, "Pillow not installed")
+    def test_set_image_jpeg_tiff(self):
+        """Test that SetImage does not compress a JPEG TIFF image again."""
+
+        def lines(image):
+            self._api.SetImage(image)
+            self._api.Recognize()
+            found = self._api.GetTextlines(raw_image=True)
+            return [line[0].convert("L").tobytes() for line in found]
+
+        buffer = io.BytesIO()
+        self._image.convert("L").save(buffer, "TIFF", compression="jpeg")
+        with Image.open(buffer) as image:
+            self.assertTrue(lines(image) == lines(image.copy()), "line images differ")
+
+    @unittest.skipIf(not pil_installed, "Pillow not installed")
+    def test_set_image_unreadable_format(self):
+        """Test SetImage with a format that Leptonica cannot read."""
+        buffer = io.BytesIO()
+        self._image.save(buffer, "TGA")
+        with Image.open(buffer) as image:
+            self._api.SetImage(image)
+        self.assertIn("quick", self._api.GetUTF8Text())
+
+    @unittest.skipIf(not pil_installed, "Pillow not installed")
+    def test_set_image_cmyk(self):
+        """Test SetImage with a CMYK image that has no file format."""
+        self._api.SetImage(self._image.convert("CMYK"))
+        self.assertIn("quick", self._api.GetUTF8Text())
 
     @unittest.skipIf(not pil_installed, "Pillow not installed")
     def test_thresholded_image(self):

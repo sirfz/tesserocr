@@ -438,7 +438,28 @@ cdef bytes _image_buffer(image):
         # Pix and BMP only allow alpha as RGBA:
         if image.mode in ['LA', 'PA', 'RGBa', 'La']:
             image = image.convert('RGBA')
-        image.save(f, image.format or 'BMP')
+
+        image_format = image.format
+        params = {}
+        dpi = image.info.get('dpi')
+        # Skip broken metadata. Pillow reports 1 dpi for a TIFF without resolution tags.
+        if isinstance(dpi, (tuple, list)) and len(dpi) == 2 and all(1 < value <= 65535 for value in dpi):
+            params['dpi'] = dpi
+
+        # Keep only formats that Leptonica reads and that Pillow writes without loss.
+        # Pillow reduces the colors of an RGB GIF frame to a palette.
+        if (image_format not in ['BMP', 'GIF', 'JPEG2000', 'PNG', 'PPM', 'TIFF']
+                or (image_format == 'GIF' and image.mode in ['RGB', 'RGBA'])):
+            if image_format:
+                # Without this, Pillow writes 96 dpi into the BMP
+                params.setdefault('dpi', (0, 0))
+            image_format = 'BMP'
+            if image.mode in ['CMYK', 'YCbCr', 'HSV']:
+                image = image.convert('RGB')
+        elif image_format == 'TIFF':
+            params['compression'] = 'raw'
+
+        image.save(f, image_format, **params)
         return f.getvalue()
 
 
