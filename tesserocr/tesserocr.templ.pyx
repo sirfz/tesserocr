@@ -789,6 +789,7 @@ cdef class PyPageIterator:
         Returns:
             tuple: The image (:class:`PIL.Image`) of the current object at the given level in greyscale
                 followed by its top and left positions.
+                ``None`` if there is no image at the current position.
         """
         cdef:
             Pix *pix
@@ -804,6 +805,8 @@ cdef class PyPageIterator:
             opix = pixReadMem(buff, size)
         pix = self._piter.GetImage(level, padding, opix, &left, &top)
         try:
+            if pix == NULL:
+                return None
             return _pix_to_image(pix), left, top
         finally:
             pixDestroy(&pix)
@@ -844,12 +847,14 @@ cdef class PyPageIterator:
                     upright, how many radians does one have to rotate the
                     block anti-clockwise for it to be level?
                         -Pi/4 <= deskew_angle <= Pi/4
+
+            Without a current block, the values are PAGE_UP, LEFT_TO_RIGHT, TOP_TO_BOTTOM and 0.
         """
         cdef:
             TessOrientation orientation
             TessWritingDirection writing_direction
             TessTextlineOrder textline_order
-            float deskew_angle
+            float deskew_angle = 0
         self._piter.Orientation(&orientation, &writing_direction, &textline_order, &deskew_angle)
         return orientation, writing_direction, textline_order, deskew_angle
 
@@ -884,12 +889,14 @@ cdef class PyPageIterator:
                         actually flush, and first_line_indent is set to the "common"
                         first_line_indent for subsequent paragraphs in this block
                         of text.
+
+            Without a current paragraph, the values are UNKNOWN, ``False``, ``False`` and 0.
         """
         cdef:
             TessParagraphJustification justification
-            bool is_list_item
-            bool is_crown
-            int first_line_indent
+            bool is_list_item = False
+            bool is_crown = False
+            int first_line_indent = 0
         self._piter.ParagraphInfo(&justification, &is_list_item, &is_crown, &first_line_indent)
         return justification, is_list_item, is_crown, first_line_indent
 
@@ -961,12 +968,17 @@ cdef class PyLTRResultIterator(PyPageIterator):
 
 ### {{if TESSERACT_VERSION >= 0x3040100}}
     def RowAttributes(self):
-        """Return row_height, descenders and ascenders in a dict"""
+        """Return row_height, descenders and ascenders in a dict.
+
+        Returns ``None`` if there is no current word.
+        """
         cdef:
             float row_height
             float descenders
             float ascenders
 
+        if self._ltrriter.Empty(RIL_WORD):
+            return None
         self._ltrriter.RowAttributes(&row_height, &descenders, &ascenders)
         return {
             'row_height': row_height,
@@ -1062,11 +1074,21 @@ cdef class PyLTRResultIterator(PyPageIterator):
         return self._ltrriter.HasBlamerInfo()
 
     def GetBlamerDebug(self):
-        """Return a string with blamer information for this word."""
+        """Return a string with blamer information for this word.
+
+        Returns ``None`` if the word has no blamer information.
+        """
+        if not self._ltrriter.HasBlamerInfo():
+            return None
         return self._ltrriter.GetBlamerDebug()
 
     def GetBlamerMisadaptionDebug(self):
-        """Return a string with misadaption information for this word."""
+        """Return a string with misadaption information for this word.
+
+        Returns ``None`` if the word has no blamer information.
+        """
+        if not self._ltrriter.HasBlamerInfo():
+            return None
         return self._ltrriter.GetBlamerMisadaptionDebug()
 
     def HasTruthString(self):
@@ -1080,21 +1102,34 @@ cdef class PyLTRResultIterator(PyPageIterator):
         return self._ltrriter.EquivalentToTruth(py_text)
 
     def WordTruthUTF8Text(self):
-        """Return a UTF-8 encoded truth string for the current word."""
+        """Return a UTF-8 encoded truth string for the current word.
+
+        Returns ``None`` if there is no truth string.
+        """
         cdef char *text = self._ltrriter.WordTruthUTF8Text()
+        if text == NULL:
+            return None
         return _free_str(text)
 
     def WordNormedUTF8Text(self):
         """Returns a UTF-8 encoded normalized OCR string for the
-        current word."""
+        current word.
+
+        Returns ``None`` if there is no current word.
+        """
         cdef char *text = self._ltrriter.WordNormedUTF8Text()
+        if text == NULL:
+            return None
         return _free_str(text)
 
     def WordLattice(self):
-        """Return a serialized choice lattice."""
+        """Return a serialized choice lattice.
+
+        Returns ``None`` if there is no lattice.
+        """
         cdef:
             cchar_t *word_lattice
-            int lattice_size
+            int lattice_size = 0
         word_lattice = self._ltrriter.WordLattice(&lattice_size)
         if not lattice_size:
             return None
