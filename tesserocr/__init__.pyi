@@ -525,7 +525,9 @@ class PyPageIterator:
         """
         ...
 
-    def GetImage(self, level: RIL, padding: int, original_image: PIL.Image) -> tuple[PIL.Image, int, int]:
+    def GetImage(
+        self, level: RIL, padding: int, original_image: PIL.Image
+    ) -> typing.Optional[tuple[PIL.Image, int, int]]:
         """Return an image of the current object at the given level in greyscale
         if available in the input.
 
@@ -553,6 +555,7 @@ class PyPageIterator:
         Returns:
             tuple: The image (:class:`PIL.Image`) of the current object at the given level in greyscale
                 followed by its top and left positions.
+                ``None`` if there is no image at the current position.
         """
         ...
 
@@ -587,6 +590,8 @@ class PyPageIterator:
                     upright, how many radians does one have to rotate the
                     block anti-clockwise for it to be level?
                         -Pi/4 <= deskew_angle <= Pi/4
+
+            Without a current block, the values are PAGE_UP, LEFT_TO_RIGHT, TOP_TO_BOTTOM and 0.
         """
         ...
 
@@ -621,6 +626,8 @@ class PyPageIterator:
                         actually flush, and first_line_indent is set to the "common"
                         first_line_indent for subsequent paragraphs in this block
                         of text.
+
+            Without a current paragraph, the values are UNKNOWN, ``False``, ``False`` and 0.
         """
         ...
 
@@ -664,8 +671,11 @@ class PyLTRResultIterator(PyPageIterator):
         """
         ...
 
-    def RowAttributes(self) -> dict[str, float]:
-        """Return row_height, descenders and ascenders in a dict"""
+    def RowAttributes(self) -> typing.Optional[dict[str, float]]:
+        """Return row_height, descenders and ascenders in a dict.
+
+        Returns ``None`` if there is no current word.
+        """
         ...
 
     def WordFontAttributes(self) -> dict:
@@ -723,12 +733,18 @@ class PyLTRResultIterator(PyPageIterator):
         """Return True if the word contains blamer information."""
         ...
 
-    def GetBlamerDebug(self) -> str:
-        """Return a string with blamer information for this word."""
+    def GetBlamerDebug(self) -> typing.Optional[str]:
+        """Return a string with blamer information for this word.
+
+        Returns ``None`` if the word has no blamer information.
+        """
         ...
 
-    def GetBlamerMisadaptionDebug(self) -> str:
-        """Return a string with misadaption information for this word."""
+    def GetBlamerMisadaptionDebug(self) -> typing.Optional[str]:
+        """Return a string with misadaption information for this word.
+
+        Returns ``None`` if the word has no blamer information.
+        """
         ...
 
     def HasTruthString(self) -> bool:
@@ -740,17 +756,26 @@ class PyLTRResultIterator(PyPageIterator):
         the current word."""
         ...
 
-    def WordTruthUTF8Text(self) -> str:
-        """Return a UTF-8 encoded truth string for the current word."""
+    def WordTruthUTF8Text(self) -> typing.Optional[str]:
+        """Return a UTF-8 encoded truth string for the current word.
+
+        Returns ``None`` if there is no truth string.
+        """
         ...
 
-    def WordNormedUTF8Text(self) -> str:
+    def WordNormedUTF8Text(self) -> typing.Optional[str]:
         """Returns a UTF-8 encoded normalized OCR string for the
-        current word."""
+        current word.
+
+        Returns ``None`` if there is no current word.
+        """
         ...
 
-    def WordLattice(self) -> str:
-        """Return a serialized choice lattice."""
+    def WordLattice(self) -> typing.Optional[str]:
+        """Return a serialized choice lattice.
+
+        Returns ``None`` if there is no lattice.
+        """
         ...
 
     def SymbolIsSuperscript(self) -> bool:

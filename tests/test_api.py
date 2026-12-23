@@ -317,6 +317,38 @@ class TestTessBaseApi(unittest.TestCase):
         for _ in tesserocr.iterate_level(it, tesserocr.RIL.SYMBOL):
             self.assertIsNone(it.GetChoiceIterator())
 
+    @unittest.skipIf(not pil_installed, "Pillow not installed")
+    def test_iterator_without_word(self):
+        """Test iterator methods when Tesseract has no result to return."""
+        self._api.SetImage(Image.new("RGB", (200, 100), (255, 255, 255)))
+        self._api.Recognize()
+        it = self._api.GetIterator()
+        self.assertIsNone(it.GetImage(tesserocr.RIL.WORD, 0, None))
+        for name in (
+            "RowAttributes",
+            "WordNormedUTF8Text",
+            "WordTruthUTF8Text",
+            "GetBlamerDebug",
+            "GetBlamerMisadaptionDebug",
+            "WordLattice",
+        ):
+            if hasattr(it, name):
+                self.assertIsNone(getattr(it, name)(), name)
+        self.assertEqual(
+            it.ParagraphInfo(), (tesserocr.Justification.UNKNOWN, False, False, 0)
+        )
+        self.assertEqual(it.Orientation()[3], 0)
+
+    def test_iterator_without_blamer_info(self):
+        """Test blamer and truth methods on a word without blamer information."""
+        self._api.SetImageFile(self._image_file)
+        self._api.Recognize()
+        it = self._api.GetIterator()
+        self.assertIsNone(it.WordTruthUTF8Text())
+        self.assertIsNone(it.GetBlamerDebug())
+        self.assertIsNone(it.GetBlamerMisadaptionDebug())
+        self.assertIsNone(it.WordLattice())
+
     def test_choice_iterator(self):
         """Test GetChoiceIterator on a recognized symbol."""
         self._api.SetImageFile(self._image_file)
