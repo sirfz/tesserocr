@@ -424,6 +424,24 @@ cdef class LeptLogLevel(_Enum):
     """Highest severity: print no messages"""
 
 
+cdef extern from *:
+    """
+    static void _tess_delete_str(char *p) { delete [] p; }
+    """
+    void _tess_delete_str(char *p)
+
+
+cdef unicode _free_tess_str(char *text):
+    """Return unicode string and release a Tesseract-allocated (new[]) buffer.
+    Tesseract may return NULL (e.g. WordTruthUTF8Text with no truth); pass None through."""
+    if text == NULL:
+        return None
+    try:
+        return text
+    finally:
+        _tess_delete_str(text)
+
+
 cdef unicode _free_str(char *text):
     """Return unicode string and free the c pointer"""
     try:
@@ -940,7 +958,7 @@ cdef class PyLTRResultIterator(PyPageIterator):
         cdef char *text = self._ltrriter.GetUTF8Text(level)
         if text == NULL:
             raise RuntimeError('No text returned')
-        return _free_str(text)
+        return _free_tess_str(text)
 
     def SetLineSeparator(self, separator):
         """Set the string inserted at the end of each text line. "\n" by default."""
@@ -1082,13 +1100,13 @@ cdef class PyLTRResultIterator(PyPageIterator):
     def WordTruthUTF8Text(self):
         """Return a UTF-8 encoded truth string for the current word."""
         cdef char *text = self._ltrriter.WordTruthUTF8Text()
-        return _free_str(text)
+        return _free_tess_str(text)
 
     def WordNormedUTF8Text(self):
         """Returns a UTF-8 encoded normalized OCR string for the
         current word."""
         cdef char *text = self._ltrriter.WordNormedUTF8Text()
-        return _free_str(text)
+        return _free_tess_str(text)
 
     def WordLattice(self):
         """Return a serialized choice lattice."""
@@ -1809,7 +1827,7 @@ cdef class PyTessBaseAPI:
             if text == NULL:
                 with gil:
                     raise RuntimeError('Failed to recognize image')
-        return _free_str(text)
+        return _free_tess_str(text)
 
     def ClearAdaptiveClassifier(self):
         """Call between pages or documents etc to free up memory and forget
@@ -2473,7 +2491,7 @@ cdef class PyTessBaseAPI:
                 self._destroy_pix()
         if text == NULL:
             raise RuntimeError('Failed to recognize. No image set?')
-        return _free_str(text)
+        return _free_tess_str(text)
 
 ### {{if TESSERACT_VERSION >= 0x4000000}}
     def GetBestLSTMSymbolChoices(self):
@@ -2509,7 +2527,7 @@ cdef class PyTessBaseAPI:
             if text == NULL:
                 with gil:
                     raise RuntimeError('Failed to recognize. No image set?')
-        return _free_str(text)
+        return _free_tess_str(text)
 
 ### {{if TESSERACT_VERSION >= 0x3999800}}
     def GetTSVText(self, int page_number):
@@ -2525,7 +2543,7 @@ cdef class PyTessBaseAPI:
             if text == NULL:
                 with gil:
                     raise RuntimeError('Failed to recognize. No image set?')
-        return _free_str(text)
+        return _free_tess_str(text)
 
 ### {{endif}}
     def GetBoxText(self, int page_number):
@@ -2545,7 +2563,7 @@ cdef class PyTessBaseAPI:
             if text == NULL:
                 with gil:
                     raise RuntimeError('Failed to recognize. No image set?')
-        return _free_str(text)
+        return _free_tess_str(text)
 
     def GetUNLVText(self):
         """Return the recognized text coded as UNLV format Latin-1 with
@@ -2558,7 +2576,7 @@ cdef class PyTessBaseAPI:
             if text == NULL:
                 with gil:
                     raise RuntimeError('Failed to recognize. No image set?')
-        return _free_str(text)
+        return _free_tess_str(text)
 
 ### {{if TESSERACT_VERSION >= 0x3999800}}
     def DetectOrientationScript(self):
@@ -2813,7 +2831,7 @@ def image_to_text(image, lang=_DEFAULT_LANG, PageSegMode psm=PSM_AUTO,
     if text == NULL:
         raise RuntimeError(f'Failed to init API or recognize image, possibly an invalid tessdata path: {path}')
 
-    return _free_str(text)
+    return _free_tess_str(text)
 
 
 def file_to_text(filename, lang=_DEFAULT_LANG, PageSegMode psm=PSM_AUTO,
@@ -2857,7 +2875,7 @@ def file_to_text(filename, lang=_DEFAULT_LANG, PageSegMode psm=PSM_AUTO,
     if text == NULL:
         raise RuntimeError(f'Failed to init API or recognize image, possibly an invalid tessdata path: {path}')
 
-    return _free_str(text)
+    return _free_tess_str(text)
 
 
 def tesseract_version():
