@@ -432,6 +432,20 @@ cdef unicode _free_str(char *text):
         free(text)
 
 
+cdef _check_image_size(bytes imagedata, row_size, rows, bytes_per_line):
+    """Raise ValueError if reading `rows` rows would go past the end of `imagedata`.
+
+    The arguments are Python integers, so that the multiplication can't overflow.
+    """
+    if bytes_per_line < 0:
+        raise ValueError('bytes_per_line must not be negative')
+    # the padding of the last row is not read
+    required = (rows - 1) * bytes_per_line + row_size
+    if rows > 0 and len(imagedata) < required:
+        raise ValueError(
+            'imagedata is too short: got {} bytes, expected at least {}'.format(len(imagedata), required)
+        )
+
 cdef bytes _image_buffer(image):
     """Return raw bytes of a PIL Image"""
     with BytesIO() as f:
@@ -1798,11 +1812,15 @@ cdef class PyTessBaseAPI:
 
         Returns:
             unicode: The recognized text as UTF8.
+
+        Raises:
+            :exc:`ValueError`: If `imagedata` is too short for the given dimensions.
         """
         cdef:
             bytes py_imagedata = _b(imagedata)
             cuchar_t *cimagedata = py_imagedata
             char *text
+        _check_image_size(py_imagedata, bytes_per_line, top + <object>height, bytes_per_line)
         with nogil:
             text = self._baseapi.TesseractRect(cimagedata, bytes_per_pixel, bytes_per_line,
                                                left, top, width, height)
@@ -1841,10 +1859,16 @@ cdef class PyTessBaseAPI:
                 byte packed with the MSB of the first byte being the first pixel, and a
                 1 represents WHITE. For binary images set bytes_per_pixel=0.
             bytes_per_line (int): bytes per line.
+
+        Raises:
+            :exc:`ValueError`: If `imagedata` is too short for the given dimensions.
         """
         cdef:
             bytes py_imagedata = _b(imagedata)
             cuchar_t *cimagedata = py_imagedata
+        # binary images have 8 pixels per byte
+        row_size = <object>width * bytes_per_pixel if bytes_per_pixel else (<object>width + 7) // 8
+        _check_image_size(py_imagedata, row_size, height, bytes_per_line)
         with nogil:
             self._destroy_pix()
             self._baseapi.SetImage(cimagedata, width, height, bytes_per_pixel, bytes_per_line)
