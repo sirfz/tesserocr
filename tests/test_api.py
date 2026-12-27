@@ -149,6 +149,54 @@ class TestTessBaseApi(unittest.TestCase):
         text2 = tesserocr.image_to_text(self._image)
         self.assertEqual(text, text2)
 
+    @unittest.skipIf(not pil_installed, "Pillow not installed")
+    def test_image_bytes(self):
+        """Test SetImageBytes and TesseractRect with raw image data."""
+        image = self._image.convert("L")
+        width, height = image.size
+        data = image.tobytes()
+        self._api.SetImageBytes(data, width, height, 1, width)
+        text = self._api.GetUTF8Text()
+        self.assertIn("quick", text)
+        self.assertEqual(
+            self._api.TesseractRect(data, 1, width, 0, 0, width, height), text
+        )
+        # the last row doesn't need padding
+        padded = b"".join(
+            data[i : i + width] + b"\0" * 5 for i in range(0, len(data), width)
+        )[:-5]
+        self._api.SetImageBytes(padded, width, height, 1, width + 5)
+        self.assertEqual(self._api.GetUTF8Text(), text)
+
+    def test_image_bytes_too_short(self):
+        """Test that image data shorter than the declared size is rejected."""
+        for size, width, height, bytes_per_pixel, bytes_per_line in [
+            (64, 4000, 4000, 1, 4000),
+            (100 * 100 - 1, 100, 100, 1, 100),
+            (300 * 100 - 1, 100, 100, 3, 300),
+            (400 * 100 - 1, 100, 100, 4, 400),
+            (13 * 100 - 1, 100, 100, 0, 13),
+            (100, 100, 100, 1, 0x7FFFFFFF),
+            (100 * 100, 100, 100, 1, -100),
+        ]:
+            with self.assertRaises(ValueError):
+                self._api.SetImageBytes(
+                    b"\0" * size, width, height, bytes_per_pixel, bytes_per_line
+                )
+        with self.assertRaises(ValueError):
+            # 100 rows starting at row 1
+            self._api.TesseractRect(b"\0" * 100 * 100, 1, 100, 0, 1, 100, 100)
+        # exactly the declared size
+        for size, bytes_per_pixel, bytes_per_line in [
+            (13 * 100, 0, 13),
+            (100 * 100, 1, 100),
+            (300 * 100, 3, 300),
+            (400 * 100, 4, 400),
+        ]:
+            self._api.SetImageBytes(
+                b"\0" * size, 100, 100, bytes_per_pixel, bytes_per_line
+            )
+
     def test_image_file(self):
         """Test SetImageFile and GetUTF8Text."""
         self._api.SetImageFile(self._image_file)
